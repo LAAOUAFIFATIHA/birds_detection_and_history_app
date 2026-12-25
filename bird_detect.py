@@ -5,6 +5,10 @@ from ultralytics import YOLO
 import pygame
 import random
 import conArduino
+from journal import Recorder
+
+# Work from this file's folder, so model/, source/ and images/ are always found
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 # Loading pretrained YOLO model (will be downloaded on first run)
 model = YOLO("model/yolov8n.pt", "v8")
@@ -40,6 +44,9 @@ if not cap.isOpened():
     print("Cannot open video stream for the camera... ")
     exit()
 
+# Saves every bird visit in detections.db (shown by app.py)
+recorder = Recorder()
+
 while True:
     # the ret a boolean that indicate if the camera linked 
     ret, frame = cap.read()
@@ -56,6 +63,10 @@ while True:
     # Do prediction on image, with confidence greater than 80%
     detect_params = model.predict(source=[frame], conf=0.8, save=False)
     print("after frame")
+
+    # Save how many birds are visible now (0 also matters: the camera was on)
+    bird_confs = [float(b.conf) for b in detect_params[0].boxes if model.names[int(b.cls)] == 'bird']
+    recorder.update(len(bird_confs), max(bird_confs, default=0.0))
 
     # Process detections
     if len(detect_params[0]) != 0:
@@ -120,6 +131,7 @@ while True:
     if cv2.waitKey(1) == ord('q'):
         break
 
+recorder.close()
 cap.release()
 cv2.destroyAllWindows()
 

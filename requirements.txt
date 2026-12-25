@@ -1,0 +1,8 @@
+# Installation : python -m pip install -r requirements.txt   (Python 3.11)
+# Sous Windows, PyPI fournit la version CPU de PyTorch.
+torch==2.8.0
+torchvision==0.23.0
+ultralytics
+opencv-python
+pygame
+pyserial

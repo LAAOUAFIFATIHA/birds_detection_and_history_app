@@ -60,4 +60,14 @@ This project uses a Raspberry Pi to detect birds in real-time using a camera. Th
     ```
     python bird_detect.py
     ```
-   
+
+## See when the birds come
+
+`bird_detect.py` saves every bird visit in `detections.db`. To see the busiest hours of the day:
+
+```
+python app.py                     # opens http://localhost:8000, the 2 previous days are simulated
+python app.py --sans-simulation   # real detections only
+python app.py --demo              # today is simulated too, detections.db is not touched
+python app.py --reseau            # also reachable from a phone on the same Wi-Fi
+```

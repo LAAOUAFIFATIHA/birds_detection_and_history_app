@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Les oiseaux dans mon champ</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --text: #191919; --text-2: #5c5c5c; --line: #e2e2e2; --press: #f1f1f1;
+  --peak: #f47230; --rest: #a3a3a3; --off: #ececec; --on: #0aac23;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #191919; --text: #efefef; --text-2: #a8a8a8; --line: #383838; --press: #2a2a2a;
+    --peak: #e76624; --rest: #747474; --off: #2b2b2b;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--surface); color: var(--text); font: 19px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 620px; margin: 0 auto; padding: 16px 16px 48px; }
+
+.days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.days button {
+  font: inherit; font-weight: 600; color: inherit; background: var(--surface); cursor: pointer;
+  border: 1px solid var(--line); border-radius: 12px; min-height: 56px; padding: 0 4px;
+}
+.days button:hover { background: var(--press); }
+.days button[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
+:focus-visible { outline: 3px solid var(--peak); outline-offset: 2px; }
+
+.hero { margin: 24px 0 0; }
+#total { font-size: 52px; font-weight: 700; line-height: 1; letter-spacing: -.02em; margin-right: 6px; }
+#total:empty { display: none; }
+#totalText { font-size: 22px; font-weight: 600; }
+#sim { display: block; margin-top: 4px; font-size: 16px; color: var(--text-2); }
+
+dl { margin: 32px 0 0; border-top: 1px solid var(--line); }
+dl div { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+dt { color: var(--text-2); }
+dd { margin: 0; font-size: 22px; font-weight: 600; text-align: right; }
+.dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--rest); margin-right: 8px; }
+.dot.on { background: var(--on); border-color: var(--on); }
+
+h2 { font-size: 17px; font-weight: 400; color: var(--text-2); margin: 20px 0 12px; }
+.bars { display: flex; height: clamp(220px, 38vh, 320px); border-bottom: 1px solid var(--rest); }
+.bars div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.bars div.off { background: var(--off); }
+.bars b { font-size: 15px; line-height: 1.3; }
+.bars i { width: calc(100% - 3px); max-width: 24px; flex: none; background: var(--rest); border-radius: 4px 4px 0 0; }
+.bars .peak i { background: var(--peak); }
+.labels { display: flex; font-size: 14px; color: var(--text-2); }
+.labels span { flex: 1; width: 0; display: flex; justify-content: center; white-space: nowrap; padding-top: 4px; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 16px; }
+.key i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+
+details { margin-top: 28px; }
+summary { cursor: pointer; padding: 10px 0; }
+#periods { list-style: none; margin: 0; padding: 0; }
+#periods li { padding: 8px 0; }
+</style>
+</head>
+<body>
+<main>
+  <div class="days">
+    <button data-back="0" aria-pressed="true">Aujourd’hui</button>
+    <button data-back="1" aria-pressed="false">Hier</button>
+    <button data-back="2" aria-pressed="false">Avant-hier</button>
+  </div>
+
+  <p class="hero" aria-live="polite">
+    <span id="total"></span>
+    <span id="totalText">Chargement…</span>
+    <span id="sim" hidden>Journée simulée : oiseaux inventés</span>
+  </p>
+
+  <div id="stats" hidden>
+    <h2>Nombre d’oiseaux par heure</h2>
+    <div class="bars" id="bars"></div>
+    <div class="labels" id="labels" aria-hidden="true"></div>
+    <ul class="key">
+      <li id="peakKey"><i style="background:var(--peak)"></i>Beaucoup d’oiseaux</li>
+      <li id="offKey"><i style="background:var(--off)"></i>Caméra éteinte</li>
+    </ul>
+
+    <dl>
+      <div><dt>Le plus d’oiseaux</dt><dd id="busy"></dd></div>
+      <div><dt>Visites</dt><dd id="visits"></dd></div>
+      <div><dt>Dernier oiseau vu</dt><dd id="last"></dd></div>
+      <div><dt>Caméra allumée</dt><dd id="onTime"></dd></div>
+      <div id="nowRow"><dt>Caméra maintenant</dt><dd><i class="dot" id="dot"></i><span id="now"></span></dd></div>
+    </dl>
+
+    <details>
+      <summary>Heures de la caméra</summary>
+      <ul id="periods"></ul>
+    </details>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const buttons = [...document.querySelectorAll(".days button")];
+const WHEN = ["aujourd’hui", "hier", "avant-hier"];
+let back = 0, request = 0;
+
+function make(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const s = n => n >= 2 ? "s" : "";
+const clock = m => `${Math.floor(m / 60)} h ${m % 60 ? String(m % 60).padStart(2, "0") : ""}`.trim();
+const duration = m => m < 60 ? `${m} min` : clock(m);
+
+function drawBars(d) {
+  const used = d.hours.flatMap((v, h) => v === null ? [] : [h]);
+  const first = Math.min(5, ...used), last = Math.max(21, ...used), max = Math.max(1, ...d.hours);
+  const peak = h => d.peaks.some(p => h >= p.from && h < p.to);
+  const cols = [], labels = [];
+  let anyOff = false;
+  for (let h = first; h <= last; h++) {
+    const v = d.hours[h], future = d.now !== null && h > Math.floor(d.now / 60), off = v === null && !future;
+    const text = future ? "pas encore" : off ? "caméra éteinte" : `${v} oiseau${v >= 2 ? "x" : ""}`;
+    const col = make("div", off ? "off" : peak(h) ? "peak" : "");
+    col.title = `${h} h à ${h + 1} h : ${text}`;
+    col.setAttribute("role", "img"); col.setAttribute("aria-label", col.title);
+    if (v) { const bar = make("i"); bar.style.height = v / max * 88 + "%"; col.append(make("b", "", v), bar); }
+    anyOff ||= off;
+    cols.push(col); labels.push(make("span", "", h % 2 ? "" : `${h} h`));
+  }
+  $("bars").replaceChildren(...cols); $("labels").replaceChildren(...labels);
+  $("peakKey").hidden = !d.total; $("offKey").hidden = !anyOff;
+}
+
+function drawPeriods(d) {
+  const end = d.now === null ? 1440 : d.now, cameraNow = d.now !== null && d.status && d.status.on, rows = [];
+  let at = 0;
+  d.camera.forEach(([from, to], i) => {
+    if (from > at) rows.push(`Éteinte de ${clock(at)} à ${clock(from)}`);
+    rows.push(cameraNow && i === d.camera.length - 1 ? `Allumée depuis ${clock(from)}` : `Allumée de ${clock(from)} à ${clock(to)}`);
+    at = to;
+  });
+  if (!cameraNow && end > at) rows.push(d.now === null ? `Éteinte de ${clock(at)} à ${clock(end)}` : `Éteinte depuis ${clock(at)}`);
+  $("periods").replaceChildren(...rows.map(t => { const li = make("li", "", t); li.prepend(make("i", "dot" + (t.startsWith("A") ? " on" : ""))); return li; }));
+}
+
+function render(d) {
+  const on = d.camera.reduce((n, [from, to]) => n + to - from, 0), top = d.peaks[0];
+  $("total").textContent = on ? d.total : "";
+  $("totalText").textContent = on ? `oiseau${d.total >= 2 ? "x" : ""} détecté${s(d.total)} ${WHEN[back]}`
+    : back ? "La caméra était éteinte ce jour-là" : "La caméra n’a pas encore marché aujourd’hui";
+  $("sim").hidden = !d.simulated;
+  $("stats").hidden = !on;
+  if (!on) return;
+  $("busy").textContent = top ? `${top.from} h à ${top.to} h` : "Aucun";
+  $("visits").textContent = d.visits;
+  $("last").textContent = d.last_bird ? clock(d.last_bird.slice(0, 2) * 60 + +d.last_bird.slice(3)) : "Aucun";
+  $("onTime").textContent = duration(on);
+  $("nowRow").hidden = back !== 0 || !d.status;
+  if (d.status) { $("now").textContent = d.status.on ? "Allumée" : "Éteinte"; $("dot").classList.toggle("on", d.status.on); }
+  drawBars(d); drawPeriods(d);
+}
+
+async function load() {
+  const mine = ++request;
+  buttons.forEach((b, i) => b.setAttribute("aria-pressed", i === back));
+  try {
+    const r = await fetch(`/api/oiseaux?il_y_a=${back}`);
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    if (mine === request) render(d);
+  } catch (e) {
+    if (mine !== request) return;
+    $("total").textContent = ""; $("sim").hidden = true; $("stats").hidden = true;
+    $("totalText").textContent = "L’application est arrêtée. Relancez app.py puis rechargez la page.";
+  }
+}
+
+buttons.forEach((b, i) => { b.onclick = () => { back = i; load(); }; });
+setInterval(load, 15000);
+load();
+</script>
+</body>
+</html>
